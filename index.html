@@ -6,41 +6,65 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>遅延再生カメラ</title>
 <style>
-:root{color-scheme:dark;--bg:#0d1117;--ink:#f2f4f7;--sub:#9aa4b2;--acc:#ff7a1a;--panel:#161c24}
+:root{color-scheme:dark;--bg:#0d1117;--ink:#f2f4f7;--sub:#9aa4b2;--acc:#ff7a1a;--panel:#161c24;--pen:#ff3b5c}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
-#view{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+#frame{position:relative;width:100%;height:100%}
+#view{position:absolute;inset:0;width:100%;height:100%}
+#guide,#ink{position:absolute;inset:0;width:100%;height:100%}
+#guide{pointer-events:none}
+#guide line{stroke:#ffe14a;stroke-opacity:.75;stroke-width:1.5;vector-effect:non-scaling-stroke}
+#guide line.c{stroke-width:2.5;stroke-opacity:.9}
+#ink{pointer-events:none;touch-action:none}
+body.review.tool #ink{pointer-events:auto}
 #live{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:22%;max-width:220px;border:2px solid #fff6;border-radius:8px;background:#000}
 #badge{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));background:#000a;padding:6px 12px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums}
 #badge b{color:var(--acc)}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(28px,6vw,64px);font-weight:800;pointer-events:none;text-shadow:0 2px 12px #000}
-#bar{position:fixed;left:0;right:0;bottom:0;padding:10px max(12px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#000d 30%);display:flex;flex-wrap:wrap;gap:10px;align-items:center;transition:opacity .3s}
-#bar.hide{opacity:0;pointer-events:none}
-button,select{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #ffffff33;background:var(--panel);color:var(--ink)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px max(12px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#000d 30%);display:flex;flex-wrap:wrap;gap:10px;align-items:center;transition:opacity .3s}
+.bar.hide{opacity:0;pointer-events:none}
+#rbar{display:none}
+body.review #lbar{display:none}
+body.review #rbar{display:flex}
+button,select{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff33;background:var(--panel);color:var(--ink)}
 button.main{background:var(--acc);border-color:var(--acc);color:#111;font-weight:800}
+button.on{background:#fff;color:#111;border-color:#fff;font-weight:700}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.delay{display:flex;align-items:center;gap:8px;flex:1 1 260px}
-.delay input{flex:1;accent-color:var(--acc);height:44px}
-.delay output{min-width:4.5em;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.grow{display:flex;align-items:center;gap:8px;flex:1 1 260px}
+.grow input{flex:1;accent-color:var(--acc);height:44px}
+.grow output{min-width:5em;text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.step{min-width:52px;font-size:20px;padding:0}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:var(--bg);z-index:5}
 #start h1{font-size:clamp(30px,5vw,48px);line-height:1.1;margin:0}
-#start p{color:var(--sub);max-width:34em;margin:0}
+#start p{color:var(--sub);max-width:36em;margin:0}
 #start .main{font-size:20px;padding:0 32px;min-height:56px}
 #err{color:#ff8a8a}
+@media(max-width:600px){#live{width:30%}}
 </style>
 </head>
 <body>
 <div id="stage">
-  <canvas id="view"></canvas>
+  <div id="frame">
+    <canvas id="view"></canvas>
+    <svg id="guide" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+    <canvas id="ink"></canvas>
+  </div>
   <video id="live" playsinline muted autoplay></video>
   <div id="badge">遅延 <b id="bd">5.0</b> 秒</div>
   <div id="msg"></div>
 </div>
 
-<div id="bar">
-  <button id="go" class="main">一時停止</button>
-  <div class="delay"><label for="dl">遅延</label><input id="dl" type="range" min="1" max="15" step="0.5" value="5"><output id="dlo">5.0 秒</output></div>
+<!-- 練習中の操作 -->
+<div id="lbar" class="bar">
+  <button id="pause" class="main">一時停止して見返す</button>
+  <div class="grow"><label for="dl">遅延</label><input id="dl" type="range" min="1" max="15" step="0.5" value="5"><output id="dlo">5.0 秒</output></div>
+  <select id="gd" aria-label="補助線">
+    <option value="off">補助線：なし</option>
+    <option value="v">補助線：縦の中心線</option>
+    <option value="x">補助線：十字</option>
+    <option value="g">補助線：マス目</option>
+  </select>
   <button id="flip">カメラ切替</button>
   <button id="mir">左右反転：オフ</button>
   <select id="q" aria-label="画質">
@@ -52,9 +76,26 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <button id="hide">操作を隠す</button>
 </div>
 
+<!-- 一時停止中（見返し）の操作 -->
+<div id="rbar" class="bar">
+  <button id="resume" class="main">練習に戻る</button>
+  <button id="back" class="step" aria-label="1コマ戻す">◀</button>
+  <div class="grow"><input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="見返す位置"><output id="pos">0.00 / 0.00 秒</output></div>
+  <button id="fwd" class="step" aria-label="1コマ進む">▶</button>
+  <button id="play">再生</button>
+  <select id="sp" aria-label="再生速度">
+    <option value="1">等速</option>
+    <option value="0.5" selected>スロー 1/2</option>
+    <option value="0.25">スロー 1/4</option>
+  </select>
+  <button id="pen">ペン</button>
+  <button id="ln">直線</button>
+  <button id="clr">消す</button>
+</div>
+
 <div id="start">
   <h1>遅延再生カメラ</h1>
-  <p>カメラの映像を数秒遅れて表示します。スイングしてから画面を見れば、今のフォームを確認できます。映像は端末内だけで処理し、保存・送信はしません。</p>
+  <p>カメラの映像を数秒遅れて表示します。スイングしてから画面を見れば、今のフォームを確認できます。一時停止すると、直前の映像をコマ送り・スローで見返したり、線を書き込んだりできます。映像は端末内だけで処理し、保存・送信はしません。</p>
   <button id="begin" class="main">カメラを開始</button>
   <p id="err"></p>
 </div>
@@ -63,21 +104,49 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 {
 const $ = id => document.getElementById(id);
 const video = $('live'), view = $('view'), vctx = view.getContext('2d');
+const ink = $('ink'), ictx = ink.getContext('2d'), frameEl = $('frame');
 const cap = document.createElement('canvas'), cctx = cap.getContext('2d');
-const FPS = 30;
-let delay = 5, facing = 'environment', mirror = false, width = 960;
-let stream = null, frames = [], paused = false, timer = null, shownT = -1, decoding = false;
+const FPS = 30, KEEP = 10; // 見返し用に表示位置から KEEP 秒前まで残す
+
+let delay = 5, facing = 'environment', mirror = false, width = 960, guide = 'off', speed = 0.5;
+let stream = null, frames = [], timer = null, shownT = -1;
+let review = false, idx = 0, last = 0, playing = false, playReal = 0, playT = 0;
+let tool = null, strokes = [], cur = null;
+let drawBusy = false, want = null;
 
 const load = () => { try { const s = JSON.parse(localStorage.getItem('delaycam') || '{}');
-  if (s.delay) delay = s.delay; if (s.facing) facing = s.facing; if (s.mirror) mirror = s.mirror; if (s.width) width = s.width; } catch (e) {} };
-const save = () => { try { localStorage.setItem('delaycam', JSON.stringify({ delay, facing, mirror, width })); } catch (e) {} };
+  if (s.delay) delay = s.delay; if (s.facing) facing = s.facing; if (s.mirror) mirror = s.mirror;
+  if (s.width) width = s.width; if (s.guide) guide = s.guide; if (s.speed) speed = s.speed; } catch (e) {} };
+const save = () => { try { localStorage.setItem('delaycam', JSON.stringify({ delay, facing, mirror, width, guide, speed })); } catch (e) {} };
 
 function syncUI() {
   $('dl').value = delay; $('dlo').textContent = delay.toFixed(1) + ' 秒'; $('bd').textContent = delay.toFixed(1);
   $('mir').textContent = '左右反転：' + (mirror ? 'オン' : 'オフ');
-  $('q').value = String(width);
+  $('q').value = String(width); $('gd').value = guide; $('sp').value = String(speed);
   view.style.transform = mirror ? 'scaleX(-1)' : '';
   video.style.transform = mirror ? 'scaleX(-1)' : '';
+  drawGuide();
+}
+
+// 映像の表示範囲に合わせて枠（補助線・手書きの重ね位置）を調整
+function fit() {
+  const W = innerWidth, H = innerHeight;
+  const a = view.width && view.height ? view.width / view.height : 16 / 9;
+  let w = W, h = W / a;
+  if (h > H) { h = H; w = H * a; }
+  frameEl.style.width = w + 'px'; frameEl.style.height = h + 'px';
+  const r = devicePixelRatio || 1;
+  ink.width = Math.round(w * r); ink.height = Math.round(h * r);
+  redrawInk();
+}
+
+function drawGuide() {
+  const L = (x1, y1, x2, y2, c) => `<line ${c ? 'class="c"' : ''} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  let s = '';
+  if (guide === 'v' || guide === 'x') s += L(50, 0, 50, 100, 1);
+  if (guide === 'x') s += L(0, 50, 100, 50, 1);
+  if (guide === 'g') for (let k = 1; k < 6; k++) { const p = k * 100 / 6; s += L(p, 0, p, 100, k === 3) + L(0, p, 100, p, k === 3); }
+  $('guide').innerHTML = s;
 }
 
 async function openCamera() {
@@ -92,33 +161,111 @@ async function openCamera() {
 }
 
 function capture() {
-  if (paused || video.readyState < 2 || !video.videoWidth) return;
+  if (review || video.readyState < 2 || !video.videoWidth) return;
   const w = Math.min(width, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
   if (cap.width !== w || cap.height !== h) { cap.width = w; cap.height = h; }
   cctx.drawImage(video, 0, 0, w, h);
   const t = performance.now();
-  cap.toBlob(b => { if (b) frames.push({ t, b }); }, 'image/jpeg', 0.75);
+  cap.toBlob(b => { if (b && !review) frames.push({ t, b }); }, 'image/jpeg', 0.75);
 }
 
-function render() {
-  requestAnimationFrame(render);
-  if (paused || !stream) return;
+// フレームを画面に描く（デコード中に次の要求が来たら最新だけ描く）
+function show(f) {
+  if (drawBusy) { want = f; return; }
+  drawBusy = true;
+  createImageBitmap(f.b).then(img => {
+    if (view.width !== img.width || view.height !== img.height) { view.width = img.width; view.height = img.height; fit(); }
+    vctx.drawImage(img, 0, 0); img.close && img.close(); shownT = f.t;
+  }).catch(() => {}).finally(() => {
+    drawBusy = false;
+    if (want) { const n = want; want = null; show(n); }
+  });
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  if (!stream) return;
+  if (review) { if (playing) playStep(); return; }
   const target = performance.now() - delay * 1000;
-  // 表示すべきフレーム = target 以前で最新のもの
+  let drop = 0;
+  while (drop < frames.length - 1 && frames[drop].t < target - KEEP * 1000) drop++;
+  if (drop > 0) frames.splice(0, drop);
   let i = -1;
   for (let k = 0; k < frames.length && frames[k].t <= target; k++) i = k;
-  if (i > 0) frames.splice(0, i); // 古いフレームを捨ててメモリを抑える
-  const f = frames[0];
   const remain = frames.length ? (frames[0].t - target) / 1000 : delay;
-  $('msg').textContent = (!f || f.t > target) ? '準備中… あと ' + Math.max(0, Math.ceil(remain)) + ' 秒' : '';
-  if (!f || f.t > target || f.t === shownT || decoding) return;
-  decoding = true;
-  createImageBitmap(f.b).then(img => {
-    if (view.width !== img.width || view.height !== img.height) { view.width = img.width; view.height = img.height; }
-    vctx.drawImage(img, 0, 0); img.close && img.close(); shownT = f.t;
-  }).catch(() => {}).finally(() => { decoding = false; });
+  $('msg').textContent = i < 0 ? '準備中… あと ' + Math.max(0, Math.ceil(remain)) + ' 秒' : '';
+  if (i >= 0 && frames[i].t !== shownT) show(frames[i]);
 }
 
+/* ---- 見返し（一時停止中） ---- */
+function enterReview() {
+  // 画面に出ていた位置までを見返し対象にする（それより新しい映像は捨てる）
+  let end = frames.findIndex(f => f.t > shownT);
+  if (end === -1) end = frames.length;
+  frames = frames.slice(0, end);
+  if (frames.length < 2) return;
+  review = true; playing = false;
+  last = frames.length - 1; idx = last;
+  $('scrub').max = last; document.body.classList.add('review');
+  $('lbar').classList.remove('hide'); $('rbar').classList.remove('hide');
+  $('msg').textContent = ''; video.style.visibility = 'hidden';
+  setIdx(idx);
+}
+function exitReview() {
+  review = false; playing = false; tool = null; strokes = []; redrawInk();
+  frames = []; shownT = -1;
+  document.body.classList.remove('review', 'tool');
+  $('pen').classList.remove('on'); $('ln').classList.remove('on'); $('play').textContent = '再生';
+  video.style.visibility = '';
+}
+function setIdx(i) {
+  idx = Math.max(0, Math.min(last, i));
+  $('scrub').value = idx;
+  $('pos').textContent = ((frames[idx].t - frames[0].t) / 1000).toFixed(2) + ' / ' + ((frames[last].t - frames[0].t) / 1000).toFixed(2) + ' 秒';
+  show(frames[idx]);
+}
+function togglePlay() {
+  if (playing) { playing = false; $('play').textContent = '再生'; return; }
+  if (idx >= last) idx = 0;
+  playing = true; playReal = performance.now(); playT = frames[idx].t; $('play').textContent = '停止';
+}
+function playStep() {
+  const t = playT + (performance.now() - playReal) * speed;
+  let i = idx;
+  while (i < last && frames[i + 1].t <= t) i++;
+  if (i !== idx) setIdx(i);
+  if (i >= last) { playing = false; $('play').textContent = '再生'; }
+}
+
+/* ---- 手書き ---- */
+function setTool(t) {
+  tool = tool === t ? null : t;
+  $('pen').classList.toggle('on', tool === 'pen'); $('ln').classList.toggle('on', tool === 'line');
+  document.body.classList.toggle('tool', !!tool);
+}
+function pt(e) { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function redrawInk() {
+  ictx.clearRect(0, 0, ink.width, ink.height);
+  const r = devicePixelRatio || 1;
+  ictx.lineCap = 'round'; ictx.lineJoin = 'round'; ictx.strokeStyle = '#ff3b5c'; ictx.lineWidth = 4 * r;
+  for (const s of cur ? strokes.concat([cur]) : strokes) {
+    if (s.pts.length < 2) continue;
+    ictx.beginPath();
+    const p = s.type === 'line' ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts;
+    p.forEach(([x, y], k) => k ? ictx.lineTo(x * ink.width, y * ink.height) : ictx.moveTo(x * ink.width, y * ink.height));
+    ictx.stroke();
+  }
+}
+ink.addEventListener('pointerdown', e => { if (!tool) return; ink.setPointerCapture(e.pointerId); cur = { type: tool, pts: [pt(e)] }; e.preventDefault(); });
+ink.addEventListener('pointermove', e => {
+  if (!cur) return;
+  if (cur.type === 'line') cur.pts[1] = pt(e); else cur.pts.push(pt(e));
+  redrawInk();
+});
+const endStroke = () => { if (cur) { strokes.push(cur); cur = null; redrawInk(); } };
+ink.addEventListener('pointerup', endStroke); ink.addEventListener('pointercancel', endStroke);
+
+/* ---- 開始・操作 ---- */
 async function begin() {
   $('err').textContent = '';
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -127,18 +274,28 @@ async function begin() {
   try {
     await openCamera();
     $('start').style.display = 'none';
-    if (!timer) { timer = setInterval(capture, 1000 / FPS); requestAnimationFrame(render); }
+    if (!timer) { timer = setInterval(capture, 1000 / FPS); requestAnimationFrame(tick); }
   } catch (e) {
     $('err').textContent = 'カメラを開始できませんでした（' + (e.name || 'エラー') + '）。カメラの許可と、https で開いているかを確認してください。';
   }
 }
 
 $('begin').addEventListener('click', begin);
-$('dl').addEventListener('input', e => { delay = parseFloat(e.target.value); syncUI(); save(); });
-$('go').addEventListener('click', () => {
-  paused = !paused; $('go').textContent = paused ? '再開' : '一時停止';
-  if (!paused) { frames = []; shownT = -1; }
+$('pause').addEventListener('click', enterReview);
+$('resume').addEventListener('click', exitReview);
+$('back').addEventListener('click', () => { playing = false; $('play').textContent = '再生'; setIdx(idx - 1); });
+$('fwd').addEventListener('click', () => { playing = false; $('play').textContent = '再生'; setIdx(idx + 1); });
+$('scrub').addEventListener('input', e => { playing = false; $('play').textContent = '再生'; setIdx(parseInt(e.target.value, 10)); });
+$('play').addEventListener('click', togglePlay);
+$('sp').addEventListener('change', e => {
+  speed = parseFloat(e.target.value); save();
+  if (playing) { playReal = performance.now(); playT = frames[idx].t; }
 });
+$('pen').addEventListener('click', () => setTool('pen'));
+$('ln').addEventListener('click', () => setTool('line'));
+$('clr').addEventListener('click', () => { strokes = []; redrawInk(); });
+$('dl').addEventListener('input', e => { delay = parseFloat(e.target.value); syncUI(); save(); });
+$('gd').addEventListener('change', e => { guide = e.target.value; drawGuide(); save(); });
 $('flip').addEventListener('click', async () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   mirror = facing === 'user'; syncUI(); save();
@@ -150,11 +307,13 @@ $('pv').addEventListener('click', () => {
   const on = video.style.display !== 'none';
   video.style.display = on ? 'none' : ''; $('pv').textContent = '小窓：' + (on ? '非表示' : '表示');
 });
-$('hide').addEventListener('click', () => $('bar').classList.add('hide'));
-$('stage').addEventListener('click', () => $('bar').classList.remove('hide'));
-document.addEventListener('visibilitychange', () => { if (document.hidden) { frames = []; shownT = -1; } });
+$('hide').addEventListener('click', () => $('lbar').classList.add('hide'));
+$('stage').addEventListener('click', () => { if (!tool) $('lbar').classList.remove('hide'); });
+addEventListener('resize', fit);
+document.addEventListener('visibilitychange', () => { if (document.hidden && !review) { frames = []; shownT = -1; } });
 
-load(); syncUI();
+load(); syncUI(); fit();
 }
 </script>
 </body>
+</html>
